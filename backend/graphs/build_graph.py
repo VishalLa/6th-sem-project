@@ -1,7 +1,13 @@
+from __future__ import annotations
+
 import re
 import pandas as pd 
 import networkx as nx 
-from .validation import InvalidColumnsError
+
+class InvalidColumnsError(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
 
 
 class Graph:

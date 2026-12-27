@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .build_graph import Graph
 
 import time
@@ -14,7 +16,6 @@ from sklearn.metrics import (
     accuracy_score,
     roc_auc_score,
     confusion_matrix,
-    classification_report,
 )
 from typing import Optional
 
