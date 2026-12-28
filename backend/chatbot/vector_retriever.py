@@ -1,6 +1,10 @@
+import hashlib
+import json
 import logging
 import pandas as pd
 from typing import List, Dict, Optional, Any
+
+from app.cache import get_cache
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +23,7 @@ class VectorRetriever:
         """
         self.vector_store = vector_store
         self.embeddings = embeddings
+        self.result_cache = get_cache().results
         logger.info("VectorRetriever initialized.")
 
 
@@ -45,6 +50,24 @@ class VectorRetriever:
         logger.info(f"Vector retrieval for tenant={tenant_id}, query='{query[:60]}...', k={k}")
 
         try:
+            cache_payload = json.dumps(
+                {
+                    "tenant_id": tenant_id,
+                    "query": query,
+                    "k": k,
+                    "filter_by": filter_by or {},
+                },
+                sort_keys=True,
+                default=str,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            tenant_scope = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
+            cache_key = f"{tenant_scope}:{hashlib.sha256(cache_payload).hexdigest()}"
+            cached_results = self.result_cache.get_json(cache_key)
+            if cached_results is not None:
+                logger.debug("Vector retrieval result cache hit for tenant=%s", tenant_id)
+                return cached_results
+
             query_embedding = self.embeddings.embed_query(query)
             results = self.vector_store.search(
                 tenant_id=tenant_id,
@@ -53,6 +76,7 @@ class VectorRetriever:
                 filter_by=filter_by,
             )
 
+            self.result_cache.set_json(cache_key, results)
             logger.info(f"Retrieved {len(results)} vector results.")
             return results
 
@@ -144,6 +168,10 @@ class VectorRetriever:
             batch_embeddings = self.embeddings.embed_documents(batch)
             all_embeddings.extend(batch_embeddings)
 
+        # Invalidate the previous index before rebuilding or extending it.
+        if hasattr(self.vector_store, "invalidate_index_cache"):
+            self.vector_store.invalidate_index_cache(tenant_id)
+
         # Add to vector store
         stats = self.vector_store.add_documents(
             tenant_id=tenant_id,
@@ -152,6 +180,8 @@ class VectorRetriever:
             metadata=metadata_list,
             document_type=document_type,
         )
+        tenant_scope = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
+        self.result_cache.clear_prefix(f"{tenant_scope}:")
 
         logger.info(f"Indexed {len(documents)} documents. Stats: {stats}")
         return stats

@@ -1,11 +1,13 @@
-# Python virtual environments
-.venv/
-venv/
-myenv/
-
-# Python cache
+# Python-generated files
 __pycache__/
-*.pyc
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
 
 # Environment files
 .env
@@ -23,28 +25,15 @@ debug.log
 
 # Test files
 test.py
+test
 
-/data
-data/
-
-/db 
-db/
-
-/output
-output/
-
-/cache 
-cache/
-
-/faiss_store
-faiss_store/
-
-/models 
-models/
-
-/temp
-temp/
-
+data 
+db
+output
+cache 
+faiss_store
+models
+temp
 *.yml
 *.conf 
 Dockerfile

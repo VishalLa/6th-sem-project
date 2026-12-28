@@ -10,23 +10,23 @@ class InvalidColumnsError(Exception):
         self.message = message
 
 
+COLUMN_PATTERNS = {
+    "transaction_id": re.compile(r"(txn|trans|transaction).*(id|no|number|ref)", re.I),
+    "sender": re.compile(r"(sender|from|debitor|source|paid.{0,3}by|sender_id|payer)", re.I),
+    "receiver": re.compile(r"(receiver|to|creditor|destination|beneficiary|paid.{0,3}to|receiver_id|payee)", re.I),
+    "amount": re.compile(r"(amount|amt|money|value|rs|inr|debit|credit|sum|total)", re.I),
+    "timestamp": re.compile(r"(date|time|timestamp|datetime|transaction.{0,3}date|txn.{0,3}date|when)", re.I),
+    "sender_country": re.compile(r"(sender.{0,3}country|origin.{0,3}country|sender.{0,3}loc|from.{0,3}country|source.{0,3}country)", re.I),
+    "receiver_country": re.compile(r"(receiver.{0,3}country|dest.{0,3}country|receiver.{0,3}loc|to.{0,3}country|destination.{0,3}country)", re.I),
+    "sender_kyc": re.compile(r"(sender.{0,3}kyc|from.{0,3}kyc|kyc.{0,3}status|verified|verification|kyc)", re.I),
+    "txn_method": re.compile(r"(txn.{0,3}method|transaction.{0,3}method|payment.{0,3}method|type|method|channel|mode)", re.I),
+    "device_id": re.compile(r"(device|device.{0,3}id|dev.{0,3}id|ip|ip.{0,3}address|machine.{0,3}id)", re.I),
+    "sender_acct_age": re.compile(r"(sender.{0,3}acct.{0,3}age|sender.{0,3}account.{0,3}age|account.{0,3}age|acct.{0,3}age|age)", re.I),
+    "velocity_mins": re.compile(r"(velocity|velocity.{0,3}mins|time.{0,3}gap|time.{0,3}diff|gap.{0,3}mins)", re.I),
+    "is_round_amount": re.compile(r"(is.{0,3}round|round|round.{0,3}amount|is.{0,3}round.{0,3}amt)", re.I),
+}
+
 class Graph:
-   
-    COLUMN_PATTERNS = {
-        "transaction_id": re.compile(r"(txn|trans|transaction).*(id|no|number|ref)", re.I),
-        "sender": re.compile(r"(sender|from|debitor|source|paid.{0,3}by|sender_id|payer)", re.I),
-        "receiver": re.compile(r"(receiver|to|creditor|destination|beneficiary|paid.{0,3}to|receiver_id|payee)", re.I),
-        "amount": re.compile(r"(amount|amt|money|value|rs|inr|debit|credit|sum|total)", re.I),
-        "timestamp": re.compile(r"(date|time|timestamp|datetime|transaction.{0,3}date|txn.{0,3}date|when)", re.I),
-        "sender_country": re.compile(r"(sender.{0,3}country|origin.{0,3}country|sender.{0,3}loc|from.{0,3}country|source.{0,3}country)", re.I),
-        "receiver_country": re.compile(r"(receiver.{0,3}country|dest.{0,3}country|receiver.{0,3}loc|to.{0,3}country|destination.{0,3}country)", re.I),
-        "sender_kyc": re.compile(r"(sender.{0,3}kyc|from.{0,3}kyc|kyc.{0,3}status|verified|verification|kyc)", re.I),
-        "txn_method": re.compile(r"(txn.{0,3}method|transaction.{0,3}method|payment.{0,3}method|type|method|channel|mode)", re.I),
-        "device_id": re.compile(r"(device|device.{0,3}id|dev.{0,3}id|ip|ip.{0,3}address|machine.{0,3}id)", re.I),
-        "sender_acct_age": re.compile(r"(sender.{0,3}acct.{0,3}age|sender.{0,3}account.{0,3}age|account.{0,3}age|acct.{0,3}age|age)", re.I),
-        "velocity_mins": re.compile(r"(velocity|velocity.{0,3}mins|time.{0,3}gap|time.{0,3}diff|gap.{0,3}mins)", re.I),
-        "is_round_amount": re.compile(r"(is.{0,3}round|round|round.{0,3}amount|is.{0,3}round.{0,3}amt)", re.I),
-    }
 
     def __init__(self, raw_dataframe: pd.DataFrame) -> None:
         self.graph = nx.MultiDiGraph()
@@ -36,12 +36,12 @@ class Graph:
         self._build_graph()
         self._build_structure_graph()
 
-
-    def _match_columns(self, df: pd.DataFrame):
+    @staticmethod
+    def _match_columns(df: pd.DataFrame):
         mapped_columns = {}
         missing_columns = []
 
-        for standard_col, pattern in self.COLUMN_PATTERNS.items():
+        for standard_col, pattern in COLUMN_PATTERNS.items():
             matched = False
 
             for real_col in df.columns:
@@ -61,16 +61,17 @@ class Graph:
                 
         return mapped_columns
     
-    def _normalize_columns(self, df: pd.DataFrame) -> pd.DataFrame:
-        mapping = self._match_columns(df=df)
+    @staticmethod
+    def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+        mapping = Graph._match_columns(df=df)
 
         # Rename columns based on mapping
         df = df.rename(columns={v: k for k, v in mapping.items()})
 
-        required_columns = list(self.COLUMN_PATTERNS.keys())
+        required_columns = list(COLUMN_PATTERNS.keys())
         df = df[required_columns].copy()
 
-        # Clean amount column
+        # Clean amount column``
         df["amount"] = (
             df["amount"]
             .astype(str)

@@ -149,6 +149,22 @@ class RateLimitSettings(BaseSettings):
     ACTIVE_RUN_TTL_SECONDS: int = 7200
 
 
+class CacheSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+    CACHE_ENABLED: bool = True
+    CACHE_REDIS_URL: Optional[str] = None
+    CACHE_KEY_PREFIX: str = "flow-matrix:cache"
+    CACHE_FAISS_TTL_SECONDS: int = 0
+    CACHE_EMBEDDING_TTL_SECONDS: int = 2_592_000
+    CACHE_RESULT_TTL_SECONDS: int = 300
+
+
 
 def ensure_database_exists(sync_uri: str) -> None:
     if not sync_uri or not sync_uri.startswith(
@@ -178,3 +194,7 @@ def getVectorSettings() -> VectorDBSettings:
 @lru_cache(maxsize=1)
 def getRateLimitSettings() -> RateLimitSettings:
     return RateLimitSettings()
+
+@lru_cache(maxsize=1)
+def getCacheSettings() -> CacheSettings:
+    return CacheSettings()
