@@ -56,10 +56,11 @@ class Settings(BaseSettings):
     SQLALCHEMY_SYNC_DATABASE_URI: Optional[str] = None
     SQLALCHEMY_ASYNC_DATABASE_URI: Optional[str] = None
     
-    Q_EMBEDDING: str = "entry.queue"
-    Q_STORAGE: str = "db.queue"
+    Q_EMBEDDING: str = "embeed.queue"
+    Q_GRAPH: str = "graph.queue"
+    Q_DATABASE: str = "db.queue"
     Q_CHATBOT: str = "chatbot.queue"
-    
+    Q_SERVICE: str = "tasks.queue"
     
     LOG_FILE: str = "debug.log"
     LOG_FORMAT: str = "%(asctime)s %(levelname)s %(name)s %(threadName)s : %(message)s"
