@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     Q_SERVICE: str = "tasks.queue"
     
     CYCLE_LENGTH: int = 8
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "llama3.2"
+    OLLAMA_TIMEOUT_SECONDS: float = 120.0
     
     LOG_FILE: str = "debug.log"
     LOG_FORMAT: str = "%(asctime)s %(levelname)s %(name)s %(threadName)s : %(message)s"

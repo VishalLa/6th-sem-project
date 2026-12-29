@@ -4,6 +4,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from typing import Any, Optional
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database.session import DatabaseManager
-from database.tables.run_data import DetectionSession, FraudRingSummary
+from database.tables.run_data import DetectionSession, FraudRingSummary, Transaction
 from database.tables.storage import CSVFileStore
 from graphs.build_graph import Graph, InvalidColumnsError
 from graphs.engine import MainEngine
@@ -70,7 +71,9 @@ class Detect:
                 raise ValueError("The CSV contains no transaction rows")
 
             normalized_dataframe = Graph._normalize_columns(dataframe)
-            required_values = normalized_dataframe[["sender", "receiver", "amount", "timestamp"]]
+            required_values = normalized_dataframe[
+                ["transaction_id", "sender", "receiver", "amount", "timestamp"]
+            ]
             if required_values.isna().any().any():
                 raise ValueError(
                     "CSV has missing or invalid sender, receiver, amount, or timestamp values"
@@ -199,6 +202,7 @@ class Detect:
         session_id: str,
         tenant_id: str,
         report: dict[str, Any],
+        dataframe: pd.DataFrame,
     ) -> None:
         safe_report = self._json_safe(report)
 
@@ -215,6 +219,49 @@ class Detect:
             detection_session.result_json = safe_report
             detection_session.status = "completed"
             detection_session.completed_at = datetime.utcnow()
+
+            transaction_ids = [
+                str(value)
+                for value in dataframe["transaction_id"].tolist()
+                if not pd.isna(value)
+            ]
+            if transaction_ids:
+                db.query(Transaction).filter(
+                    Transaction.tenant_user_id == tenant_id,
+                    Transaction.transaction_id.in_(transaction_ids),
+                ).delete(synchronize_session=False)
+
+            transaction_rows = []
+            for _, row in dataframe.iterrows():
+                def optional_value(name: str) -> Any:
+                    value = row[name]
+                    if pd.isna(value):
+                        return None
+                    if hasattr(value, "to_pydatetime"):
+                        return value.to_pydatetime()
+                    return value
+
+                sender_age = optional_value("sender_acct_age")
+                transaction_rows.append(
+                    Transaction(
+                        tenant_user_id=tenant_id,
+                        transaction_id=str(row["transaction_id"]),
+                        sender=str(row["sender"]),
+                        receiver=str(row["receiver"]),
+                        amount=Decimal(str(row["amount"])),
+                        timestamp=optional_value("timestamp"),
+                        sender_country=optional_value("sender_country"),
+                        receiver_country=optional_value("receiver_country"),
+                        sender_kyc=optional_value("sender_kyc"),
+                        txn_method=optional_value("txn_method"),
+                        device_id=optional_value("device_id"),
+                        sender_acct_age=int(sender_age) if sender_age is not None else None,
+                        velocity_mins=optional_value("velocity_mins"),
+                        is_round_amount=optional_value("is_round_amount"),
+                    )
+                )
+            db.add_all(transaction_rows)
+
             db.query(FraudRingSummary).filter(
                 FraudRingSummary.session_id == session_id
             ).delete(synchronize_session=False)
@@ -285,7 +332,7 @@ class Detect:
                 ground_truth_labels=ground_truth_labels,
                 compute_metrics=compute_metrics,
             )
-            self._save_results(session_id, tenant_id, report)
+            self._save_results(session_id, tenant_id, report, validated_file.dataframe)
             
         except Exception as exc:
             self._mark_failed(session_id, tenant_id, exc)
