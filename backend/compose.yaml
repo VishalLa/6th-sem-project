@@ -84,7 +84,7 @@ services:
       UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_PORT:-9090}:8000"
     volumes:
       - upload_data:/data/uploads
       - embedding_models:/app/backend/models
