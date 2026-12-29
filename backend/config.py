@@ -119,8 +119,9 @@ class VectorDBSettings(BaseSettings):
     )
     
     MODEL_NAME: str = "intfloat/e5-small-v2"
+    EMBEDDING_DIMENSION: int = 384
     MODEL_PATH: str = Field(default_factory=lambda: _default_vector_path("models", "e5_small_v2"))
-    FAISS_PATH: str = Field(default_factory=lambda: _default_vector_path("faiss_store"))
+    CHROMA_PATH: str = Field(default_factory=lambda: _default_vector_path("chroma_store"))
     CACHE_PATH: str = Field(default_factory=lambda: _default_vector_path("cache"))
     
     ROWS_PER_CHUNK: int = 10
@@ -160,7 +161,7 @@ class CacheSettings(BaseSettings):
     CACHE_ENABLED: bool = True
     CACHE_REDIS_URL: Optional[str] = None
     CACHE_KEY_PREFIX: str = "flow-matrix:cache"
-    CACHE_FAISS_TTL_SECONDS: int = 0
+    CACHE_CHROMA_TTL_SECONDS: int = 0
     CACHE_EMBEDDING_TTL_SECONDS: int = 2_592_000
     CACHE_RESULT_TTL_SECONDS: int = 300
 

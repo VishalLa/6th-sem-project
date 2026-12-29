@@ -11,7 +11,7 @@ from ..base import Base, _uuid
 
 if TYPE_CHECKING:
     from .run_data import FraudRingSummary, Transaction
-    from .storage import FaissIndexStore, JSONStore
+    from .storage import CSVFileStore, ChromaCollectionStore, JSONStore, RAGSession
 
 
 class User(Base):
@@ -29,7 +29,11 @@ class User(Base):
     transactions: Mapped[list[Transaction]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     fraud_rings:  Mapped[list[FraudRingSummary]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     json_files:   Mapped[list[JSONStore]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
-    faiss_store:  Mapped[Optional[FaissIndexStore]] = relationship(back_populates="tenant", uselist=False, cascade="all, delete-orphan")
+    csv_files:    Mapped[list[CSVFileStore]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
+    chroma_collection: Mapped[Optional[ChromaCollectionStore]] = relationship(
+        back_populates="tenant", uselist=False, cascade="all, delete-orphan"
+    )
+    rag_sessions: Mapped[list[RAGSession]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     
     def __repr__(self):
         return f"<User {self.first_name + self.last_name if self.last_name is not None else ""}>"

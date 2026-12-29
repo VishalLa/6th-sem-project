@@ -13,17 +13,15 @@ if TYPE_CHECKING:
     from fastapi import UploadFile
 
 from database.session import DatabaseManager
-from service.chatbot_service.embedding import CPUEmbeddings, get_embeddings
-from service.chatbot_service.vector_store import FAISSVectorStore
+from service.chatbot_service.vector_store import VectorStore
 
 logger = logging.getLogger(__name__)
 
 
 class DataIngestionService:
-    """Prepare tenant documents, embed them, and add them to the RAG index.
+    """Parse uploaded files and split their contents into RAG chunks.
 
-    This service only handles document ingestion. It does not run fraud analysis
-    or generate chatbot responses.
+    Embedding and persistence are handled by ``VectorStore``.
     """
 
     SUPPORTED_SUFFIXES = {".csv", ".json", ".jsonl", ".txt", ".md", ".markdown"}
@@ -31,28 +29,22 @@ class DataIngestionService:
     def __init__(
         self,
         db_manager: Optional[DatabaseManager] = None,
-        embeddings: Optional[CPUEmbeddings] = None,
-        vector_store: Optional[FAISSVectorStore] = None,
+        vector_store: Optional[VectorStore] = None,
         *,
         chunk_size: int = 1200,
         chunk_overlap: int = 150,
-        embedding_batch_size: int = 64,
         max_upload_bytes: int = 50 * 1024 * 1024,
     ) -> None:
         if chunk_size <= 0:
             raise ValueError("chunk_size must be greater than zero")
         if chunk_overlap < 0 or chunk_overlap >= chunk_size:
             raise ValueError("chunk_overlap must be >= 0 and smaller than chunk_size")
-        if embedding_batch_size <= 0:
-            raise ValueError("embedding_batch_size must be greater than zero")
         if max_upload_bytes <= 0:
             raise ValueError("max_upload_bytes must be greater than zero")
 
-        self.embeddings = embeddings or get_embeddings()
-        self.vector_store = vector_store or FAISSVectorStore(db_manager)
+        self.vector_store = vector_store or VectorStore(db_manager)
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
-        self.embedding_batch_size = embedding_batch_size
         self.max_upload_bytes = max_upload_bytes
 
     @staticmethod
@@ -237,33 +229,25 @@ class DataIngestionService:
         if len(documents) != len(metadata):
             raise ValueError("Each ingestion chunk must have one metadata record")
 
-        total_added = 0
-        last_stats: dict[str, Any] = {}
-        for offset in range(0, len(documents), self.embedding_batch_size):
-            doc_batch = documents[offset : offset + self.embedding_batch_size]
-            metadata_batch = metadata[offset : offset + self.embedding_batch_size]
-            vectors = self.embeddings.embed_documents(doc_batch)
-            last_stats = self.vector_store.add_documents(
-                tenant_id=tenant_id,
-                embeddings=vectors,
-                documents=doc_batch,
-                metadata=metadata_batch,
-                document_type=document_type,
-            )
-            total_added += len(doc_batch)
+        stats = self.vector_store.add_documents(
+            tenant_id=tenant_id,
+            documents=documents,
+            metadata=metadata,
+            document_type=document_type,
+        )
 
         result = {
-            "status": "success",
+            "status": stats.get("status", "success"),
             "tenant_id": tenant_id,
             "document_type": document_type,
-            "chunks_added": total_added,
-            "embedding_dimension": self.embeddings.embedding_dimension,
+            "chunks_added": stats.get("documents_added", len(documents)),
+            "embedding_dimension": self.vector_store.config.EMBEDDING_DIMENSION,
             "index_stats": self.vector_store.get_index_stats(tenant_id),
-            "last_batch": last_stats,
+            "last_batch": stats,
         }
         logger.info(
             "Indexed %d RAG chunks for tenant %s from type %s",
-            total_added,
+            result["chunks_added"],
             tenant_id,
             document_type,
         )

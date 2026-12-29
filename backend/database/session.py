@@ -244,6 +244,9 @@ class DatabaseManager:
         """Initialize the database schema and apply required migrations."""
         def _init() -> None:
             engine = self.engine
+            if engine.dialect.name == "postgresql":
+                with engine.begin() as connection:
+                    connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             Base.metadata.create_all(engine)
 
         self.execute_raw(_init)

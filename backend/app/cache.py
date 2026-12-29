@@ -169,11 +169,11 @@ class RedisCache:
             health_check_interval=30,
         )
         self.client = client
-        self.faiss = CacheNamespace(
+        self.chroma = CacheNamespace(
             client,
             settings.CACHE_KEY_PREFIX,
-            "faiss",
-            settings.CACHE_FAISS_TTL_SECONDS,
+            "chroma",
+            settings.CACHE_CHROMA_TTL_SECONDS,
             settings.CACHE_ENABLED,
         )
         self.embeddings = CacheNamespace(
