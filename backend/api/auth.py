@@ -12,7 +12,7 @@ from pydantic import BaseModel, EmailStr, Field
 from app.rate_limit import rate_limit
 from config import getSettings
 from database.tables.user import User
-from service.tasks.start_point import get_worker_db_manager
+from service.tasks.create_celery import get_worker_db_manager
 from service.user_service import UserService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])

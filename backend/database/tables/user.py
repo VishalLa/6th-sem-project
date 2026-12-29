@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 class User(Base):
     __tablename__ = "user"
     
-    user_id:       Mapped = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id:       Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     
     email:         Mapped[Optional[str]] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(240), nullable=False)

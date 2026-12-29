@@ -9,8 +9,8 @@
 
       <!-- Tab switcher -->
       <div class="auth-tabs">
-        <button :class="{ active: mode === 'login' }" @click="mode = 'login'">Sign In</button>
-        <button :class="{ active: mode === 'register' }" @click="mode = 'register'">Register</button>
+        <button type="button" :class="{ active: mode === 'login' }" @click="switchMode('login')">Sign In</button>
+        <button type="button" :class="{ active: mode === 'register' }" @click="switchMode('register')">Create Account</button>
       </div>
 
       <!-- Error -->
@@ -22,7 +22,7 @@
       <form v-if="mode === 'login'" @submit.prevent="doLogin" class="auth-form">
         <label>
           <span>Email</span>
-          <input v-model="loginForm.email" type="email" placeholder="you@company.com" required autocomplete="email" />
+          <input v-model.trim="loginForm.email" type="email" placeholder="you@company.com" required autocomplete="username" />
         </label>
         <label>
           <span>Password</span>
@@ -39,29 +39,25 @@
         <div class="form-row">
           <label>
             <span>First Name</span>
-            <input v-model="regForm.first_name" type="text" placeholder="John" required />
+          <input v-model.trim="regForm.first_name" type="text" placeholder="John" required maxlength="36" autocomplete="given-name" />
           </label>
           <label>
             <span>Last Name</span>
-            <input v-model="regForm.last_name" type="text" placeholder="Doe" />
+          <input v-model.trim="regForm.last_name" type="text" placeholder="Doe" maxlength="36" autocomplete="family-name" />
           </label>
         </div>
         <label>
           <span>Email</span>
-          <input v-model="regForm.email_id" type="email" placeholder="you@company.com" required />
+          <input v-model.trim="regForm.email" type="email" placeholder="you@company.com" required autocomplete="email" />
         </label>
         <label>
           <span>Password</span>
-          <input v-model="regForm.password" type="password" placeholder="••••••••" required />
+          <input v-model="regForm.password" type="password" placeholder="At least 8 characters" required minlength="8" maxlength="256" autocomplete="new-password" />
         </label>
         <div class="form-row">
           <label>
-            <span>Phone (10 digits)</span>
-            <input v-model="regForm.phone_no" type="tel" placeholder="9876543210" required maxlength="10" />
-          </label>
-          <label>
-            <span>Organization</span>
-            <input v-model="regForm.organization" type="text" placeholder="Acme Corp" required />
+            <span>Phone</span>
+            <input v-model.trim="regForm.phone_no" type="tel" placeholder="Phone number" required maxlength="15" autocomplete="tel" />
           </label>
         </div>
         <button type="submit" class="btn-primary" :disabled="auth.loading">
@@ -89,9 +85,14 @@ const successMsg = ref('')
 
 const loginForm = reactive({ email: '', password: '' })
 const regForm   = reactive({
-  email_id: '', first_name: '', last_name: '',
-  password: '', phone_no: '', organization: ''
+  email: '', first_name: '', last_name: '', password: '', phone_no: ''
 })
+
+function switchMode(nextMode) {
+  mode.value = nextMode
+  auth.error = null
+  successMsg.value = ''
+}
 
 async function doLogin() {
   auth.error = null
