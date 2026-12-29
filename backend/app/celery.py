@@ -7,11 +7,11 @@ from kombu import Queue
 
 from config import getSettings
 
-def create_celery(name: str, include: Sequence[str] = {}) -> Celery:
+def create_celery(name: str, include: Sequence[str] = ()) -> Celery:
     settings = getSettings()
     
     routes = {
-        "embeed.*": {"queue": settings.Q_EMBEDDING},
+        "embed.*": {"queue": settings.Q_EMBEDDING},
         "graph.*": {"queue": settings.Q_GRAPH},
         "db.*": {"queue": settings.Q_DATABASE},
         "chatbot.*": {"queue": settings.Q_CHATBOT},

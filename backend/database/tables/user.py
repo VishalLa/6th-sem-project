@@ -10,7 +10,7 @@ from shared.security import hash_password, verify_password
 from ..base import Base, _uuid
 
 if TYPE_CHECKING:
-    from .run_data import FraudRingSummary, Transaction
+    from .run_data import DetectionSession, FraudRingSummary, Transaction
     from .storage import CSVFileStore, ChromaCollectionStore, JSONStore, RAGSession
 
 
@@ -28,6 +28,9 @@ class User(Base):
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     fraud_rings:  Mapped[list[FraudRingSummary]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
+    detection_sessions: Mapped[list[DetectionSession]] = relationship(
+        back_populates="tenant", cascade="all, delete-orphan"
+    )
     json_files:   Mapped[list[JSONStore]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     csv_files:    Mapped[list[CSVFileStore]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     chroma_collection: Mapped[Optional[ChromaCollectionStore]] = relationship(

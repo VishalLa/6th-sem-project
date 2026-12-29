@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from io import StringIO
+from pathlib import Path
+from typing import Any, Optional
+
+import pandas as pd
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from database.session import DatabaseManager
+from database.tables.run_data import DetectionSession, FraudRingSummary
+from database.tables.storage import CSVFileStore
+from graphs.build_graph import Graph, InvalidColumnsError
+from graphs.engine import MainEngine
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ValidatedDetectionFile:
+    filename: str
+    content: bytes
+    dataframe: pd.DataFrame
+
+
+class Detect:
+    """Validate a transaction CSV, run fraud detection, and persist its report."""
+
+    def __init__(
+        self,
+        db_manager: DatabaseManager,
+        *,
+        max_upload_bytes: int = 50 * 1024 * 1024,
+    ) -> None:
+        if max_upload_bytes <= 0:
+            raise ValueError("max_upload_bytes must be greater than zero")
+        
+        self.db_manager = db_manager
+        self.max_upload_bytes = max_upload_bytes
+
+
+    def file_validation(self, filename: str, content: bytes) -> ValidatedDetectionFile:
+        """Validate serializable upload data before creating a detection session."""
+        filename = (filename or "").replace("\\", "/").rsplit("/", 1)[-1][:255]
+        if not filename:
+            raise ValueError("A filename is required")
+        if Path(filename).suffix.lower() != ".csv":
+            raise ValueError("Only CSV files can be used for fraud detection")
+        if not isinstance(content, bytes):
+            raise TypeError("content must be bytes")
+        if len(content) > self.max_upload_bytes:
+            raise ValueError(
+                f"Upload exceeds the {self.max_upload_bytes}-byte limit"
+            )
+        if not content:
+            raise ValueError("The uploaded CSV file is empty")
+
+        try:
+            try:
+                decoded = content.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                decoded = content.decode("latin-1")
+            dataframe = pd.read_csv(StringIO(decoded), sep=None, engine="python")
+            if dataframe.empty:
+                raise ValueError("The CSV contains no transaction rows")
+
+            normalized_dataframe = Graph._normalize_columns(dataframe)
+            required_values = normalized_dataframe[["sender", "receiver", "amount", "timestamp"]]
+            if required_values.isna().any().any():
+                raise ValueError(
+                    "CSV has missing or invalid sender, receiver, amount, or timestamp values"
+                )
+                
+            return ValidatedDetectionFile(
+                filename=filename, 
+                content=content, 
+                dataframe=normalized_dataframe
+            )
+        except (
+            pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError, InvalidColumnsError
+        ) as exc:
+            raise ValueError(f"Invalid CSV file {filename!r}: {exc}") from exc
+        except Exception as exc:
+            if isinstance(exc, ValueError):
+                raise
+            raise ValueError(f"Invalid CSV file {filename!r}: {exc}") from exc
+
+
+    @staticmethod
+    def _json_safe(value: Any) -> Any:
+        return json.loads(json.dumps(value, ensure_ascii=False, default=str))
+
+
+    def _create_session(
+        self, 
+        tenant_id: str, 
+        validated_file: ValidatedDetectionFile
+    ) -> str:
+        def create(db: Session) -> str:
+            upload = CSVFileStore(
+                tenant_user_id=tenant_id,
+                filename=validated_file.filename,
+                csv_data=validated_file.content,
+            )
+            db.add(upload)
+            db.flush()
+
+            detection_session = DetectionSession(
+                tenant_user_id=tenant_id,
+                uploaded_file_id=upload.id,
+                source_filename=validated_file.filename,
+                status="queued",
+            )
+            db.add(detection_session)
+            db.flush()
+            return detection_session.session_id
+
+        return self.db_manager.run(create)
+
+
+    def create_session(
+        self, tenant_id: str, filename: str, content: bytes
+    ) -> str:
+        """Validate and persist an upload; return the ID to enqueue in Celery."""
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        validated_file = self.file_validation(filename, content)
+        return self._create_session(tenant_id, validated_file)
+
+
+    def _load_session_file(
+        self, session_id: str, tenant_id: str
+    ) -> tuple[str, bytes]:
+        def load(db: Session) -> tuple[str, bytes]:
+            detection_session = db.scalar(
+                select(DetectionSession).where(
+                    DetectionSession.session_id == session_id,
+                    DetectionSession.tenant_user_id == tenant_id,
+                )
+            )
+            if detection_session is None:
+                raise ValueError("Detection session was not found for this tenant")
+            if detection_session.uploaded_file_id is None:
+                raise ValueError("Detection session has no uploaded file")
+            upload = db.get(CSVFileStore, detection_session.uploaded_file_id)
+            if upload is None:
+                raise ValueError("Uploaded CSV file was not found")
+            
+            return upload.filename, upload.csv_data
+
+        return self.db_manager.run(load)
+
+
+    def _mark_processing(self, session_id: str, tenant_id: str) -> None:
+        def update(db: Session) -> None:
+            detection_session = db.scalar(
+                select(DetectionSession).where(
+                    DetectionSession.session_id == session_id,
+                    DetectionSession.tenant_user_id == tenant_id,
+                )
+            )
+            if detection_session is None:
+                raise ValueError("Detection session was not found for this tenant")
+            detection_session.status = "processing"
+            detection_session.error_message = None
+
+        self.db_manager.run(update)
+
+
+    @staticmethod
+    def _run_engine(
+        dataframe: pd.DataFrame,
+        cycle_length: int,
+        ground_truth_labels: Optional[dict[str, Any]],
+        compute_metrics: bool,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        graph = Graph(raw_dataframe=dataframe)
+        engine = MainEngine(
+            graph=graph,
+            cycle_length=cycle_length,
+            ground_truth_labels=ground_truth_labels,
+        )
+        report = engine.run_full_pipeline(compute_metrics=compute_metrics)
+        summary = engine.summary_table(
+            fraud_rings=report["fraud_rings"],
+            account_scores=report["account_scores"],
+        )
+        summary_records = summary.to_dict(orient="records") if not summary.empty else []
+        return report, summary_records
+
+
+    def _save_results(
+        self,
+        session_id: str,
+        tenant_id: str,
+        report: dict[str, Any],
+    ) -> None:
+        safe_report = self._json_safe(report)
+
+        def save(db: Session) -> None:
+            detection_session = db.scalar(
+                select(DetectionSession).where(
+                    DetectionSession.session_id == session_id,
+                    DetectionSession.tenant_user_id == tenant_id,
+                )
+            )
+            if detection_session is None:
+                raise ValueError("Detection session was not found for this tenant")
+
+            detection_session.result_json = safe_report
+            detection_session.status = "completed"
+            detection_session.completed_at = datetime.utcnow()
+            db.query(FraudRingSummary).filter(
+                FraudRingSummary.session_id == session_id
+            ).delete(synchronize_session=False)
+
+            for ring in report.get("fraud_rings", []):
+                members = ring.get("member_accounts", [])
+                risk_score = float(ring.get("risk_score", 0.0))
+                risk_category = (
+                    "Critical" if risk_score >= 85 else
+                    "High" if risk_score >= 70 else
+                    "Medium" if risk_score >= 50 else "Low"
+                )
+                db.add(FraudRingSummary(
+                    tenant_user_id=tenant_id,
+                    session_id=session_id,
+                    ring_id=str(ring.get("ring_id", "unknown")),
+                    pattern_type=str(ring.get("pattern_type", "unknown")),
+                    member_count=len(members),
+                    risk_score=risk_score,
+                    risk_category=risk_category,
+                    member_accounts=", ".join(str(member) for member in members),
+                ))
+
+        self.db_manager.run(save)
+
+
+    def _mark_failed(
+        self, 
+        session_id: str, 
+        tenant_id: str, 
+        error: Exception
+    ) -> None:
+        def update(db: Session) -> None:
+            detection_session = db.scalar(
+                select(DetectionSession).where(
+                    DetectionSession.session_id == session_id,
+                    DetectionSession.tenant_user_id == tenant_id,
+                )
+            )
+            if detection_session is not None:
+                detection_session.status = "failed"
+                detection_session.error_message = str(error)[:4000]
+                detection_session.completed_at = datetime.utcnow()
+
+        self.db_manager.run(update)
+
+
+    def run_detection(
+        self,
+        session_id: str,
+        tenant_id: str,
+        *,
+        cycle_length: int = 6,
+        ground_truth_labels: Optional[dict[str, Any]] = None,
+        compute_metrics: bool = False,
+    ) -> dict[str, Any]:
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+
+        try:
+            filename, content = self._load_session_file(session_id, tenant_id)
+            validated_file = self.file_validation(filename, content)
+            
+            self._mark_processing(session_id, tenant_id)
+            report, summary_records = self._run_engine(
+                dataframe=validated_file.dataframe,
+                cycle_length=cycle_length,
+                ground_truth_labels=ground_truth_labels,
+                compute_metrics=compute_metrics,
+            )
+            self._save_results(session_id, tenant_id, report)
+            
+        except Exception as exc:
+            self._mark_failed(session_id, tenant_id, exc)
+            logger.exception("Detection run failed for session %s", session_id)
+            raise
+
+        return {
+            "session_id": session_id,
+            "source_filename": validated_file.filename,
+            "status": "completed",
+            "report": self._json_safe(report),
+            "summary_records": self._json_safe(summary_records),
+        }
+
+
+    def run(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Synchronous Celery entry point; pass a detection session ID."""
+        return self.run_detection(*args, **kwargs)
