@@ -236,7 +236,7 @@ const inputText   = ref('')
 const messages    = ref([])
 const msgContainer = ref(null)
 const inputEl     = ref(null)
-const sessionId   = `session_${Date.now()}`
+const sessionId   = ref(null)
 
 const starters = [
   'How many transactions are there?',
@@ -303,8 +303,9 @@ async function send() {
   thinking.value = true
 
   try {
-    const res  = await chatbotQuery(q, sessionId)
+    const res  = await chatbotQuery(q, sessionId.value)
     const data = res.data
+    sessionId.value = data.session_id || sessionId.value
     const tableRows = data.table_data || []
 
     messages.value.push({

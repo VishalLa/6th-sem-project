@@ -36,4 +36,4 @@ models
 temp
 *.yml
 *.conf 
-Dockerfile
+!frontend/nginx.conf

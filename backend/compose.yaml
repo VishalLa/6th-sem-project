@@ -1,0 +1,136 @@
+name: flow-matrix
+
+services:
+  postgres_db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-flowmatrix}
+      POSTGRES_USER: ${POSTGRES_USER:-flowmatrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowmatrix_dev}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  ollama-model:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull \"$$OLLAMA_MODEL\""]
+    restart: "no"
+
+  backend:
+    container_name: flow-matrix
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flowmatrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowmatrix_dev}
+      POSTGRES_HOST: postgres_db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-flowmatrix}
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      STORAGE_DIR: /data/uploads
+      RATELIMIT_REDIS_URL: redis://redis:6379/1
+      CACHE_REDIS_URL: redis://redis:6379/2
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - upload_data:/data/uploads
+      - embedding_models:/app/backend/models
+      - app_cache:/app/backend/cache
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ollama-model:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flowmatrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowmatrix_dev}
+      POSTGRES_HOST: postgres_db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-flowmatrix}
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      STORAGE_DIR: /data/uploads
+      RATELIMIT_REDIS_URL: redis://redis:6379/1
+      CACHE_REDIS_URL: redis://redis:6379/2
+    command: ["celery", "-A", "service.tasks.create_celery:celery_app", "worker", "--loglevel=INFO", "--include=service.tasks.start_point,service.tasks.chatbot_tasks", "--queues=graph.queue,embedding.queue,db.queue,chatbot.queue,tasks.queue"]
+    volumes:
+      - upload_data:/data/uploads
+      - embedding_models:/app/backend/models
+      - app_cache:/app/backend/cache
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  ollama_data:
+  upload_data:
+  embedding_models:
+  app_cache:

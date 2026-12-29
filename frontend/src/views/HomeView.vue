@@ -155,7 +155,7 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { uploadFullPipeline, getMyFraudRings, getMyTransactions } from '@/services/api'
+import { uploadFullPipeline, waitForDetection, getMyFraudRings, getMyTransactions } from '@/services/api'
 import { useResultsStore } from '@/stores/results'
 
 const store    = useResultsStore()
@@ -220,6 +220,9 @@ async function run() {
     const res  = await uploadFullPipeline(file.value)
     const data = res.data
 
+    if (!data.session_id) throw new Error('The server did not return a detection session ID')
+    await waitForDetection(data.session_id)
+
     currentStep.value = 4
 
     // Normalise whatever shape the pipeline returned
@@ -234,7 +237,7 @@ async function run() {
     // Always pull canonical data from DB
     const [ringsRes, txRes] = await Promise.all([
       getMyFraudRings(500, 0),
-      getMyTransactions(1000, 0),
+      getMyTransactions(500, 0),
     ])
     const ringList = ringsRes.data?.fraud_rings || []
     const txList   = txRes.data?.transactions   || []

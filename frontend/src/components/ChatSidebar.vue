@@ -138,7 +138,7 @@ const inputText  = ref('')
 const messages   = ref([])
 const msgContainer = ref(null)
 const inputEl    = ref(null)
-const sessionId  = `session_${Date.now()}`
+const sessionId  = ref(null)
 
 // Check health on mount
 onMounted(async () => {
@@ -182,8 +182,9 @@ async function send() {
   thinking.value = true
 
   try {
-    const res  = await chatbotQuery(q, sessionId)
+    const res  = await chatbotQuery(q, sessionId.value)
     const data = res.data
+    sessionId.value = data.session_id || sessionId.value
     messages.value.push({
       role:       'bot',
       content:    data.answer || 'No answer returned.',

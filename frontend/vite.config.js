@@ -23,5 +23,5 @@ export default defineConfig(({ command }) => ({
       '/health':       'http://127.0.0.1:8000',
     }
   },
-  base: command === 'build' ? '/Money_muling/' : '/'
+  base: process.env.VITE_BASE_PATH || (command === 'build' ? '/Money_muling/' : '/')
 }))

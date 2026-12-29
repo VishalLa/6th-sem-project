@@ -208,7 +208,7 @@ function exportFullReport() {
   }
   const report = {
     exported_at: new Date().toISOString(),
-    user: auth.user?.email_id,
+    user: auth.user?.email,
     summary: {
       total_rings:        store.totalRings,
       total_transactions: store.transactions.length,
@@ -233,7 +233,7 @@ async function fetchAndExport() {
   try {
     const [ringsRes, txRes] = await Promise.all([
       getMyFraudRings(500, 0),
-      getMyTransactions(1000, 0),
+      getMyTransactions(500, 0),
     ])
     const rings = ringsRes.data?.fraud_rings || []
     const txs   = txRes.data?.transactions   || []
