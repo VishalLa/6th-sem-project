@@ -1,43 +1,19 @@
 from __future__ import annotations
 
 import logging
-import threading
 from typing import Any, Optional
 
 from celery import group
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.celery import create_celery
-from config import getSettings
-from database.session import DatabaseManager
 from database.tables.run_data import DetectionSession
 from database.tables.storage import CSVFileStore
 from service.chatbot_service.ingestion import DataIngestionService
 from service.run_pipeline import Detect
+from service.tasks.create_celery import get_worker_db_manager, celery_app
 
 logger = logging.getLogger(__name__)
-
-celery_app = create_celery("flow-matrix")
-
-_db_manager: Optional[DatabaseManager] = None
-_db_manager_lock = threading.Lock()
-
-
-def get_worker_db_manager() -> DatabaseManager:
-    """Create one database manager per Celery worker process."""
-    global _db_manager
-    if _db_manager is None:
-        with _db_manager_lock:
-            if _db_manager is None:
-                settings = getSettings()
-                if not settings.SQLALCHEMY_SYNC_DATABASE_URI:
-                    raise RuntimeError("A synchronous database URL is required by Celery workers")
-                _db_manager = DatabaseManager(
-                    settings.SQLALCHEMY_SYNC_DATABASE_URI,
-                    pool_workers=1,
-                )
-    return _db_manager
 
 
 def _load_uploaded_file(session_id: str, tenant_id: str) -> tuple[int, str, bytes]:

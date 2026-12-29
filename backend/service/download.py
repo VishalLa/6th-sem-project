@@ -150,3 +150,40 @@ class DownloadService:
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+
+
+    def generate_report(self, session_id: str, tenant_id: str, output_format: str) -> dict[str, str]:
+        """Build a report artifact for a Celery task to return or persist."""
+        if output_format == "json":
+            response = self.download_report(session_id, tenant_id)
+            filename = response.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
+        elif output_format == "csv":
+            response = self.download_summary_csv(session_id, tenant_id)
+            filename = response.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
+        else:
+            raise ValueError("output_format must be json or csv")
+        
+        content = response.body.decode("utf-8") if isinstance(response.body, bytes) else response.body
+        return {
+            "filename": filename, 
+            "media_type": response.media_type or "application/octet-stream", 
+            "content": content
+        }
+
+
+    def delete_report(self, session_id: str, tenant_id: str) -> None:
+        def delete(db: Session) -> bool:
+            item = db.scalar(select(DetectionSession).where(
+                DetectionSession.session_id == session_id,
+                DetectionSession.tenant_user_id == tenant_id,
+            ))
+            if item is None:
+                return False
+            db.delete(item)
+            return True
+        
+        if not self.db_manager.run(delete):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, 
+                detail="Detection session not found"
+            )
