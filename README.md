@@ -295,8 +295,8 @@ flowchart LR
     AuthGroup[Auth<br/>POST /auth/register<br/>POST /auth/login<br/>POST /auth/logout<br/>GET /users/me]
     UploadGroup[Upload and detection<br/>POST /upload/full-pipeline<br/>GET /my-reports]
     DataGroup[Transactions and rings<br/>GET /my-transactions<br/>GET /my-fraud-rings]
-    ReportGroup[Reports<br/>GET /download/{session_id}/report<br/>GET /download/{session_id}/summary.csv<br/>GET /reports/tasks/{task_id}<br/>DELETE /reports/{session_id}]
-    ChatGroup[Chatbot<br/>POST /chatbot/query<br/>GET /chatbot/query/{task_id}<br/>GET or reset session]
+    ReportGroup["Reports<br/>GET /download/{session_id}/report<br/>GET /download/{session_id}/summary.csv<br/>GET /reports/tasks/{task_id}<br/>DELETE /reports/{session_id}"]
+    ChatGroup["Chatbot<br/>POST /chatbot/query<br/>GET /chatbot/query/{task_id}<br/>GET or reset session"]
     IndexGroup[Chatbot index and stats<br/>GET /chatbot/dataset/info<br/>GET /chatbot/vector-index/stats<br/>POST /chatbot/vector-db/build<br/>DELETE /chatbot/vector-index]
     Health[GET /health]
     Client --> AuthGroup
