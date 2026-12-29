@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str
 
     DEBUG: bool = False
+    APP_ENV: str = "development"
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    TRUSTED_HOSTS: str = "localhost,127.0.0.1"
+    UVICORN_WORKERS: int = 1
+    FORWARDED_ALLOW_IPS: str = "127.0.0.1"
     STORAGE_DIR: str = Field(default_factory=_default_storage_dir)
     
     DATABASE_URL: Optional[str] = None

@@ -363,7 +363,23 @@ flowchart TD
     Env --> AuthVars[JWT secrets<br/>SECRET_KEY<br/>JWT_SECRET_KEY]
     Env --> LLMVars[Ollama<br/>OLLAMA_BASE_URL<br/>OLLAMA_MODEL]
     Env --> QueueVars[Celery queues<br/>Q_GRAPH<br/>Q_EMBEDDING<br/>Q_DATABASE<br/>Q_CHATBOT<br/>Q_SERVICE]
+    Env --> DeployVars[API deployment<br/>APP_ENV<br/>CORS_ORIGINS<br/>TRUSTED_HOSTS<br/>UVICORN_WORKERS<br/>FORWARDED_ALLOW_IPS]
 ```
+
+For a server deployment, set `APP_ENV=production`, `CORS_ORIGINS` to the exact
+frontend origin (for example `https://your-app.vercel.app`), and `TRUSTED_HOSTS`
+to the API hostname (for example `api.example.com`). Requests to other hosts
+will be rejected. Origins and hosts are
+comma-separated when you have more than one. Production mode disables `/docs`,
+`/redoc`, and `/openapi.json`; they remain available in development.
+
+The Docker API command runs Uvicorn with `UVICORN_WORKERS` workers. Start with
+one worker and increase it based on the server's CPU and memory. Uvicorn proxy
+headers are enabled for reverse-proxy deployments; set `FORWARDED_ALLOW_IPS` to
+the reverse proxy's IP address or addresses so client IP and HTTPS information
+are accepted only from that proxy. Avoid `*` for this setting in production.
+Terminate public HTTPS at your reverse proxy and forward requests to the API's
+container port 8000.
 
 The default embedding model is `intfloat/e5-small-v2` with 384 dimensions. The vector storage path is PostgreSQL/pgvector; Redis provides caching, not vector storage.
 

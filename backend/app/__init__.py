@@ -11,6 +11,7 @@ def _create_app() -> Any:
 
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.middleware.trustedhost import TrustedHostMiddleware
     from jose import JWTError
     from slowapi.errors import RateLimitExceeded
 
@@ -22,6 +23,9 @@ def _create_app() -> Any:
     from config import getSettings
 
     settings = getSettings()
+    production = settings.APP_ENV.strip().lower() in {"prod", "production"}
+    cors_origins = [origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]
+    trusted_hosts = [host.strip() for host in settings.TRUSTED_HOSTS.split(",") if host.strip()]
     logging.basicConfig(level=logging.INFO, format=settings.LOG_FORMAT)
     logger = logging.getLogger("flow_matrix.api")
 
@@ -33,8 +37,9 @@ def _create_app() -> Any:
             "detection, vector search, and incremental learning."
         ),
         version="2.0.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
     )
     application.state.limiter = limiter
     application.add_exception_handler(RateLimitExceeded, handle_rate_limit_exceeded)
@@ -42,9 +47,13 @@ def _create_app() -> Any:
     application.include_router(chatbot_router)
     application.include_router(users_router)
     application.include_router(data_router)
+    
+    if trusted_hosts and "*" not in trusted_hosts:
+        application.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
+    
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -75,8 +84,8 @@ def _create_app() -> Any:
         return {
             "message": "Money Laundering Detection API",
             "version": "2.0.0",
-            "docs": "/docs",
-            "redoc": "/redoc",
+            "docs": None if production else "/docs",
+            "redoc": None if production else "/redoc",
         }
 
     @application.get("/health", tags=["System"])

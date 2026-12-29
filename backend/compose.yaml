@@ -78,6 +78,11 @@ services:
       STORAGE_DIR: /data/uploads
       RATELIMIT_REDIS_URL: redis://redis:6379/1
       CACHE_REDIS_URL: redis://redis:6379/2
+      APP_ENV: ${APP_ENV:-production}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,flow-matrix}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
