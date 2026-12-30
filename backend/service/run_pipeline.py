@@ -123,7 +123,15 @@ class Detect:
             db.flush()
             return detection_session.session_id
 
-        return self.db_manager.run(create)
+        logger.info(
+            "Creating detection session tenant=%s filename=%s bytes=%d",
+            tenant_id,
+            validated_file.filename,
+            len(validated_file.content),
+        )
+        session_id = self.db_manager.run(create)
+        logger.info("Created detection session session=%s tenant=%s", session_id, tenant_id)
+        return session_id
 
 
     def create_session(
@@ -156,7 +164,15 @@ class Detect:
             
             return upload.filename, upload.csv_data
 
-        return self.db_manager.run(load)
+        logger.info("Loading uploaded CSV session=%s tenant=%s", session_id, tenant_id)
+        result = self.db_manager.run(load)
+        logger.info(
+            "Loaded uploaded CSV session=%s filename=%s bytes=%d",
+            session_id,
+            result[0],
+            len(result[1]),
+        )
+        return result
 
 
     def _mark_processing(self, session_id: str, tenant_id: str) -> None:
@@ -172,7 +188,9 @@ class Detect:
             detection_session.status = "processing"
             detection_session.error_message = None
 
+        logger.info("Updating session status session=%s status=processing", session_id)
         self.db_manager.run(update)
+        logger.info("Updated session status session=%s status=processing", session_id)
 
 
     @staticmethod
@@ -285,7 +303,21 @@ class Detect:
                     member_accounts=", ".join(str(member) for member in members),
                 ))
 
+        transaction_count = len(dataframe.index)
+        ring_count = len(report.get("fraud_rings", []))
+        logger.info(
+            "Saving detection results session=%s transactions=%d fraud_rings=%d",
+            session_id,
+            transaction_count,
+            ring_count,
+        )
         self.db_manager.run(save)
+        logger.info(
+            "Saved detection results session=%s transactions=%d fraud_rings=%d",
+            session_id,
+            transaction_count,
+            ring_count,
+        )
 
 
     def _mark_failed(
@@ -306,7 +338,9 @@ class Detect:
                 detection_session.error_message = str(error)[:4000]
                 detection_session.completed_at = datetime.utcnow()
 
+        logger.info("Marking detection session failed session=%s", session_id)
         self.db_manager.run(update)
+        logger.info("Marked detection session failed session=%s", session_id)
 
 
     def run_detection(
@@ -322,20 +356,39 @@ class Detect:
             raise ValueError("tenant_id is required")
 
         try:
+            logger.info("Detection pipeline started session=%s", session_id)
             filename, content = self._load_session_file(session_id, tenant_id)
+            logger.info("Validating stored CSV session=%s filename=%s", session_id, filename)
             validated_file = self.file_validation(filename, content)
+            logger.info(
+                "Validated stored CSV session=%s rows=%d columns=%d",
+                session_id,
+                len(validated_file.dataframe.index),
+                len(validated_file.dataframe.columns),
+            )
             
             self._mark_processing(session_id, tenant_id)
+            logger.info("Running graph analysis session=%s", session_id)
             report, summary_records = self._run_engine(
                 dataframe=validated_file.dataframe,
                 cycle_length=cycle_length,
                 ground_truth_labels=ground_truth_labels,
                 compute_metrics=compute_metrics,
             )
+            logger.info(
+                "Graph analysis completed session=%s fraud_rings=%d summaries=%d",
+                session_id,
+                len(report.get("fraud_rings", [])),
+                len(summary_records),
+            )
             self._save_results(session_id, tenant_id, report, validated_file.dataframe)
+            logger.info("Detection pipeline completed session=%s", session_id)
             
         except Exception as exc:
-            self._mark_failed(session_id, tenant_id, exc)
+            try:
+                self._mark_failed(session_id, tenant_id, exc)
+            except Exception:
+                logger.exception("Could not mark detection session failed session=%s", session_id)
             logger.exception("Detection run failed for session %s", session_id)
             raise
 

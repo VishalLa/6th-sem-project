@@ -126,10 +126,22 @@ class VectorStore:
         if len(metadata) != len(documents):
             raise ValueError("documents and metadata must have the same length")
         
+        logger.info(
+            "Preparing document embeddings tenant=%s document_type=%s chunks=%d",
+            tenant_id,
+            document_type,
+            len(documents),
+        )
         vectors = (
             self._embed_documents(documents)
             if embeddings is None
             else self._validate_embeddings(embeddings, len(documents))
+        )
+        logger.info(
+            "Document embeddings ready tenant=%s document_type=%s chunks=%d",
+            tenant_id,
+            document_type,
+            len(vectors),
         )
 
         now = datetime.utcnow()
@@ -200,7 +212,20 @@ class VectorStore:
                 "dimension": self.config.EMBEDDING_DIMENSION,
             }
 
+        logger.info(
+            "Persisting document chunks tenant=%s document_type=%s chunks=%d",
+            tenant_id,
+            document_type,
+            len(documents),
+        )
         result = self._require_db().run(save)
+        logger.info(
+            "Persisted document chunks tenant=%s document_type=%s added=%d total=%d",
+            tenant_id,
+            document_type,
+            result["documents_added"],
+            result["total_documents"],
+        )
         self.invalidate_index_cache(tenant_id)
         return result
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import queue
+import logging
 import threading
 from concurrent.futures import Future
 from contextlib import contextmanager
@@ -15,6 +16,7 @@ from .base import Base
 
 T = TypeVar("T")
 _STOP = object()
+logger = logging.getLogger(__name__)
 
 
 class _DBWorker(threading.Thread):
@@ -55,20 +57,26 @@ class _DBWorker(threading.Thread):
                 break
 
             fn, args, kwargs, future, needs_session = item
+            operation = getattr(fn, "__qualname__", getattr(fn, "__name__", type(fn).__name__))
 
             try:
                 if needs_session:
                     session = self._session_factory()
                     try:
+                        logger.info("Database operation started operation=%s", operation)
                         result = fn(session, *args, **kwargs)
                         session.commit()
+                        logger.info("Database operation committed operation=%s", operation)
                     except Exception:
                         session.rollback()
+                        logger.exception("Database operation rolled back operation=%s", operation)
                         raise
                     finally:
                         session.close()
                 else:
+                    logger.info("Database operation started operation=%s", operation)
                     result = fn(*args, **kwargs)
+                    logger.info("Database operation completed operation=%s", operation)
             except Exception as exc:  # noqa: BLE001 - forwarded to the caller via the Future
                 if not future.cancelled():
                     future.set_exception(exc)
