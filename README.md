@@ -2,7 +2,7 @@
 
 Flow Matrix is a multi-tenant transaction analysis application. Users upload transaction CSV files, run graph-based fraud detection, inspect stored transactions and fraud-ring results, and ask questions about their data through a retrieval-augmented chatbot.
 
-**Live application:** _Add the deployed URL here._
+**Live application:** https://flow-matrix-f.vercel.app/
 
 ## What the system does
 
