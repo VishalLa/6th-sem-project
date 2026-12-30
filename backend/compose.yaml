@@ -96,13 +96,6 @@ services:
         condition: service_healthy
       ollama-model:
         condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
-
   worker:
     build:
       context: ..
@@ -130,7 +123,7 @@ services:
       - app_cache:/app/backend/cache
     depends_on:
       backend:
-        condition: service_healthy
+        condition: service_started
 
 volumes:
   postgres_data:
